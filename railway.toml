@@ -4,33 +4,31 @@
 # ============================================================
 
 [build]
-# Use Dockerfile as the build source
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
-# The base image's CMD handles service startup (via supervisord).
-# We run startup.sh first to set up environment, then exec the original CMD.
-startCommand = "bash /app/startup.sh && exec /usr/local/bin/docker-entrypoint.sh"
+# No startCommand on purpose: the Dockerfile ENTRYPOINT/CMD start the stack.
+# Setting startCommand would REPLACE the image CMD and supervisord would
+# never start (this was the cause of the failing deploys).
 
-# Number of replicas
 numReplicas = 1
 
-# Health check — Railway hits this path and expects a 2xx response.
-# Using / (root) as healthcheck because Next.js always returns 200 on root.
-# This ensures the deploy passes even before auth is configured.
-healthcheckPath = "/"
+# /health is proxied by Nginx to the API and returns 200 once it is up.
+# Do not use "/" — it answers 307 (redirect to /setup or /login), and
+# Railway only accepts 200 as a healthy response.
+healthcheckPath = "/health"
 healthcheckTimeout = 300
 
-# Restart policy: restart on failure, up to 3 times
+# SQLite on a volume: avoid two containers writing the same DB during deploys.
+overlapSeconds = 0
+drainingSeconds = 10
+
 restartPolicyType = "ON_FAILURE"
-restartPolicyMaxRetries = 3
+restartPolicyMaxRetries = 10
 
 # ============================================================
-# Persistent Volume
-# Stores the SQLite database: admin accounts, API keys, metadata.
-# Without this volume, all data is lost on every redeploy.
+# Persistent Volume (configure it in the template / service, mount path below)
+# Stores the SQLite DB + generated secrets. Without it, data is lost on redeploy.
+#   mountPath = /app/data
 # ============================================================
-[[volumes]]
-  name = "openinary-db"
-  mountPath = "/app/data"

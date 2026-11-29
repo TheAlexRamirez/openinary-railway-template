@@ -38,7 +38,12 @@ Have an idea to improve this template?
    git checkout -b fix/my-improvement
    ```
 4. **Make your changes** — keep them focused and minimal
-5. **Test your changes** by deploying to Railway:
+5. **Test your changes** locally, then on Railway:
+   ```bash
+   docker build -t openinary-railway . && docker run --rm -p 3000:3000 -v oi-data:/app/data openinary-railway
+   curl -i http://localhost:3000/health   # must return 200
+   ```
+   Then deploy:
    ```bash
    railway up
    ```
@@ -64,7 +69,7 @@ Have an idea to improve this template?
 ## Code Style
 
 - Keep the `Dockerfile` minimal — this template wraps the official image
-- Document every environment variable in `railway.json`
+- Document every environment variable in the README (template variables are configured in the Railway template editor)
 - Write comments in English in all config files
 - Keep the README user-friendly and beginner-accessible
 

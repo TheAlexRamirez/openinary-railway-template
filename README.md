@@ -17,7 +17,7 @@
   </a>
 </p>
 
-> **📦 Last version tested**: [v0.1.8](https://github.com/openinary/openinary/releases/tag/v0.1.8) (April 12, 2026)
+> **📦 Last version tested**: [v0.10.0](https://github.com/openinary/openinary/releases/tag/v0.10.0) (November 25, 2026)
 
 <p align="center">
   <a href="https://github.com/openinary/openinary/actions/workflows/basebuild.yml" target="_blank" rel="noopener">
@@ -40,13 +40,13 @@
 
 [Openinary](https://github.com/openinary/openinary) is a **self-hosted media processing platform** — a powerful open-source alternative to Cloudinary. It lets you deliver perfectly optimized images and videos through simple URL-based transformations, without paying per-transformation fees.
 
-Deploy it once on Railway, point it at your S3-compatible bucket, and start transforming media instantly.
+Deploy it once on Railway — the template creates the app, a persistent volume and an S3-compatible Railway Bucket for you — and start transforming media instantly.
 
 ### Features
 
 - 🖼️ **Image transformations** — resize, crop, convert, optimize (WebP, AVIF, JPEG, PNG)
 - 🎬 **Video processing** — resize, compress, clip, thumbnail extraction, format conversion
-- ☁️ **S3-compatible storage** — works with AWS S3, Cloudflare R2, Wasabi, MinIO, DigitalOcean Spaces
+- ☁️ **S3-compatible storage** — a Railway Bucket is created and wired automatically; also works with AWS S3, Cloudflare R2, Wasabi, MinIO, DigitalOcean Spaces
 - ⚡ **Smart caching** — processed media is cached and served at edge speed
 - 🔒 **Authentication** — built-in admin dashboard with API key management
 - 🐳 **Docker-native** — one image, zero dependencies
@@ -64,6 +64,17 @@ Click the button below to deploy Openinary to Railway in under 2 minutes:
   </a>
 </p>
 
+**What the template creates for you:**
+
+| Resource | Purpose |
+|---|---|
+| **Openinary App** service | Nginx + API + admin dashboard, public domain on port 3000, healthcheck on `/health` |
+| **Volume** at `/app/data` | SQLite database (admin, API keys) and generated secrets |
+| **Railway Bucket** | S3-compatible storage for your originals and transformed media, already connected |
+| **Secrets** | `BETTER_AUTH_SECRET` and `API_SECRET` generated once by Railway |
+
+No variables to fill in. Click deploy and wait for the green check.
+
 > **After deploying**, visit `https://your-app.up.railway.app/setup` to create your admin account.
 
 ---
@@ -72,9 +83,13 @@ Click the button below to deploy Openinary to Railway in under 2 minutes:
 
 1. **Open your app URL** — Railway provides it automatically after deploy
 2. **Visit `/setup`** — create your admin account (only available once, on first run)
-3. **Generate an API key** — go to your profile → API Keys → Create Key
+3. **Upload media or generate an API key** — use the dashboard, or go to your profile → API Keys → Create Key
 
 That's it. Your Openinary instance is ready to process media! 🎉
+
+> 💡 Prefer not to use the `/setup` page? Set `OPENINARY_ADMIN_EMAIL`, `OPENINARY_ADMIN_PASSWORD` and `OPENINARY_ADMIN_NAME` before the first deploy and the admin account is created automatically.
+
+> 🔗 Using a custom domain? Set `BETTER_AUTH_URL=https://your-domain.com` (no trailing slash) and redeploy, otherwise login redirects go to the Railway domain.
 
 ---
 
@@ -122,9 +137,25 @@ GET /t/w_480,h_270,q_50/demo.mp4
 
 ---
 
-## ☁️ S3 Storage Compatibility
+## ☁️ S3 Storage
 
-Openinary works with **any S3-compatible storage provider**. Configure these environment variables in your Railway project:
+### Railway Bucket (default)
+
+The template creates a Railway Bucket and connects it with variable references, so **you don't need to configure anything**:
+
+```env
+STORAGE_BUCKET_NAME=${{Bucket.BUCKET}}
+STORAGE_ACCESS_KEY_ID=${{Bucket.ACCESS_KEY_ID}}
+STORAGE_SECRET_ACCESS_KEY=${{Bucket.SECRET_ACCESS_KEY}}
+STORAGE_ENDPOINT=${{Bucket.ENDPOINT}}
+STORAGE_REGION=${{Bucket.REGION}}
+```
+
+> 📁 Since v0.10.0, Openinary stores media under a `public/` prefix in the bucket (`public/photo.jpg` is served at `/t/.../photo.jpg`). If you point Openinary at an existing bucket where files live at the root, set `STORAGE_PREFIX=""`.
+
+### Bring your own provider
+
+Openinary works with **any S3-compatible storage provider**. Replace the bucket variables on the Openinary App service with your provider's values:
 
 ### Cloudflare R2
 
@@ -173,46 +204,39 @@ STORAGE_PUBLIC_URL=https://your-cdn-or-bucket-url.com
 
 ## 🔧 Environment Variables
 
-### 🖥️ Server
-
-| Variable | Default | Description |
-|---|---|---|
-| `NODE_ENV` | `production` | Node.js runtime mode. Keep as `production`. |
-| `IMAGE_TAG` | `v0.1.8` | Openinary Docker image version. Update in Dockerfile `ARG IMAGE_TAG`. |
+All required variables are pre-filled by the template. You only need to touch these to customize your instance.
 
 ### 🔐 Authentication
 
-| Variable | Required | Description |
+| Variable | Template default | Description |
 |---|---|---|
-| `BETTER_AUTH_SECRET` | ⚡ Auto | 🔐 Secret for auth tokens. **Auto-generated if empty.** Manual: `openssl rand -base64 32` |
-| `BETTER_AUTH_URL` | ⚡ Auto | 🔗 Your public URL. **Auto-configured from Railway's domain** if empty. |
+| `BETTER_AUTH_SECRET` | `${{secret(64)}}` | 🔐 Secret for auth sessions. If left empty, it is generated on first boot and persisted in `/app/data/.better_auth_secret`. |
+| `BETTER_AUTH_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | 🔗 Public URL of the instance (no trailing slash). Change it if you add a custom domain. |
+| `API_SECRET` | `${{secret(64)}}` | 🔏 Secret for signed (authenticated) delivery URLs. If empty, generated and persisted in `/app/data/.api_secret`. |
+| `OPENINARY_ADMIN_EMAIL` / `OPENINARY_ADMIN_PASSWORD` / `OPENINARY_ADMIN_NAME` | — | Optional. Creates the admin account on first boot instead of using `/setup`. |
 
 ### 🪣 Storage (S3-compatible)
 
-| Variable | Required | Description |
+| Variable | Template default | Description |
 |---|---|---|
-| `STORAGE_REGION` | ✅ Yes | S3 region (`us-east-1`, `auto` for R2) |
-| `STORAGE_ACCESS_KEY_ID` | ✅ Yes | S3 access key from your provider |
-| `STORAGE_SECRET_ACCESS_KEY` | ✅ Yes | S3 secret key from your provider |
-| `STORAGE_BUCKET_NAME` | ✅ Yes | Name of your S3 bucket |
-| `STORAGE_ENDPOINT` | ⚠️ Non-AWS | S3-compatible endpoint (required for R2, Wasabi, MinIO, etc.) |
-| `STORAGE_PUBLIC_URL` | ✅ Yes | Public URL to serve stored files (CDN or bucket URL) |
+| `STORAGE_BUCKET_NAME` | `${{Bucket.BUCKET}}` | Bucket name |
+| `STORAGE_ACCESS_KEY_ID` | `${{Bucket.ACCESS_KEY_ID}}` | Access key |
+| `STORAGE_SECRET_ACCESS_KEY` | `${{Bucket.SECRET_ACCESS_KEY}}` | Secret key |
+| `STORAGE_ENDPOINT` | `${{Bucket.ENDPOINT}}` | S3 endpoint (required for any non-AWS provider) |
+| `STORAGE_REGION` | `${{Bucket.REGION}}` | Region (`auto` for R2) |
+| `STORAGE_PUBLIC_URL` | — | Optional public/CDN URL of the bucket |
+| `STORAGE_PREFIX` | `public` | Key prefix for media. Set to `""` to use the bucket root. |
 
-### 🎬 Video Processing
+### ⚙️ Optional tuning
 
 | Variable | Default | Description |
 |---|---|---|
-| `VIDEO_MAX_CONCURRENT` | auto | Concurrent video jobs (auto: 1 per 2GB RAM) |
-| `VIDEO_JOB_RETRY_MAX` | `3` | Max retries for failed video jobs |
-| `VIDEO_JOB_CLEANUP_HOURS` | `24` | Hours before completed jobs are removed |
-| `VIDEO_WORKER_POLL_INTERVAL_MS` | `1000` | Worker queue polling interval (ms) |
-
-### 🐳 Docker Resources
-
-| Variable | Default | Description |
-|---|---|---|
-| `DOCKER_CPU_LIMIT` | `2.0` | Max CPU cores for the container |
-| `DOCKER_MEMORY_LIMIT` | `4G` | Max memory (e.g. `2048m`, `4G`, `12G`) |
+| `CORS_ORIGIN` | — | Allowed origins for browser requests to the API |
+| `MAX_FILE_SIZE_MB` | — | Max upload size |
+| `ALLOW_REMOTE_SOURCE` | — | Allow transforming media from remote URLs |
+| `PUBLIC_RATE_LIMIT_MAX` / `PUBLIC_RATE_LIMIT_WINDOW_MS` | — | Rate limit for public transformation routes |
+| `LOG_LEVEL` | — | API log level (`info`, `debug`, …) |
+| `OPENINARY_TELEMETRY` | — | Set to `false` to disable anonymous telemetry |
 
 ---
 
@@ -225,6 +249,8 @@ This template uses the **official `openinary/openinary` Docker image** — a sin
 - **Openinary Web** — admin dashboard (Next.js)
 - **SQLite** — local database for auth (persisted via Railway volume)
 
+This repo adds a small entrypoint wrapper (`startup.sh`) on top of the official image. It fills in `BETTER_AUTH_SECRET`, `API_SECRET` and `BETTER_AUTH_URL` when they are missing (persisting the secrets in the volume so redeploys don't log you out), then hands off to the image's original start command.
+
 For production workloads, Railway's persistent volumes keep your data safe across deploys.
 
 ---
@@ -235,17 +261,9 @@ For production workloads, Railway's persistent volumes keep your data safe acros
 
 | Mount Path | Purpose |
 |---|---|
-| `/app/data` | SQLite database — admin accounts, API keys, metadata |
+| `/app/data` | SQLite database (admin accounts, API keys, metadata) and auto-generated secrets |
 
-The `railway.toml` in this repo configures the volume automatically:
-
-```toml
-[[volumes]]
-  name = "openinary-db"
-  mountPath = "/app/data"
-```
-
-If you're deploying manually via the Railway dashboard:
+The one-click template creates this volume for you. If you're deploying manually via the Railway dashboard:
 1. Go to your service → **Volumes** tab
 2. Click **Add Volume**
 3. Set the **Mount Path** to `/app/data`
@@ -267,11 +285,20 @@ If you're deploying manually via the Railway dashboard:
 
 ## 🏷️ Supported Docker Version
 
-This template is **tested and verified** with **openinary/openinary:v0.1.8** (April 12, 2026).
+This template is **tested and verified** with **openinary/openinary:v0.10.0** (November 25, 2026).
 
-📦 [Release Notes](https://github.com/openinary/openinary/releases/tag/v0.1.8) · [All Releases](https://github.com/openinary/openinary/releases)
+📦 [Release Notes](https://github.com/openinary/openinary/releases/tag/v0.10.0) · [All Releases](https://github.com/openinary/openinary/releases)
 
-> ⚠️ To update to a newer version: check the [releases page](https://github.com/openinary/openinary/releases) and update `ARG IMAGE_TAG` in `Dockerfile`.
+> ⚠️ To update to a newer version: check the [releases page](https://github.com/openinary/openinary/releases) and update the `FROM` line (and `ENV IMAGE_TAG`) in `Dockerfile`. Don't add an `IMAGE_TAG` variable in Railway — the version is pinned in the Dockerfile on purpose.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Deploy fails healthcheck | Make sure the service has no custom **Start Command** and the healthcheck path is `/health` (not `/`, which answers 307). |
+| Login redirects to `localhost` or the wrong domain | Generate a public domain (Settings → Networking) or set `BETTER_AUTH_URL`, then redeploy. |
+| Admin account gone after redeploy | The volume at `/app/data` is missing. Add it and run `/setup` again. |
+| `File not found` on `/t/...` | Since v0.10.0 originals live under `public/` in the bucket. Upload via the dashboard, or set `STORAGE_PREFIX=""` for root-level files. |
 
 ---
 
